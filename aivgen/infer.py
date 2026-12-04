@@ -17,7 +17,7 @@ import torch
 from PIL import Image, ImageOps
 
 from .config import (CKPT_DIR, FPS, RES, MIN_FRAMES, MAX_FRAMES, LATENT_DIM,
-                     REFINE_STEPS, AUDIO_SR, AUDIO_HOP, AUDIO_CTX)
+                     REFINE_STEPS, AUDIO_SR, AUDIO_HOP, AUDIO_CTX, SIGMA_LEVELS)
 from .models.vae import FrameVAE
 from .models.video_transformer import VideoGenTransformer
 from .models.prompt_transformer import PromptConverter
@@ -65,6 +65,26 @@ class Pipeline:
         vm = torch.load(os.path.join(CKPT_DIR, "video_gen.pt"), map_location="cpu",
                         weights_only=True)
         self.latent_std = vm.get("std", 1.0)
+        pz = np.load(os.path.join(CKPT_DIR, "prototypes.npz"))
+        self.proto_lat = pz["latents"]     # [K,80,128] fp16 raw scale
+        self.proto_cond = pz["cond_ids"]   # [K,5]
+
+    # ---------------- prototype retrieval ----------------
+    def _find_prototype(self, tags):
+        """Nearest prototype by tag match (weighted)."""
+        q = np.array(cond_value_ids(tags))
+        w = np.array([4.0, 2.0, 1.5, 1.0, 1.5])   # scene,color,speed,size,bg
+        diff = (self.proto_cond.astype(np.float32) != q[None, :]) * w[None, :]
+        return self.proto_lat[int(diff.sum(1).argmin())]
+
+    def _proto_resampled(self, tags, n):
+        proto = self._find_prototype(tags).astype(np.float32)  # [L,128] raw, L=40
+        L = proto.shape[0]
+        pos = np.linspace(0, L - 1, n)
+        i0 = np.floor(pos).astype(int); i1 = np.ceil(pos).astype(int)
+        f = torch.from_numpy((pos - i0)[:, None].astype(np.float32))
+        p0 = torch.from_numpy(proto[i0]); p1 = torch.from_numpy(proto[i1])
+        return (p0 * (1 - f) + p1 * f) / self.latent_std  # [n,128] normalized
 
     # ---------------- prompt understanding ----------------
     @torch.no_grad()
@@ -88,36 +108,62 @@ class Pipeline:
     # ---------------- video generation ----------------
     @torch.no_grad()
     def _generate_latents(self, tags, n, z_first=None, z_last=None, seed=None):
+        """Retrieval-augmented generation: initialize with the tag-matched scene
+        prototype (+ user endpoints), then run the sigma-conditioned transformer
+        as a denoising refiner. Endpoints stay pinned."""
         g = torch.Generator().manual_seed(seed if seed is not None else int(time.time()))
         mode = MODE_TEXT
         if z_first is not None and z_last is not None:
             mode = MODE_ENDPOINTS
         elif z_first is not None:
             mode = MODE_FIRST
-        lat = torch.zeros(1, n, LATENT_DIM)
+        proto = self._proto_resampled(tags, n)  # [n,128] normalized
         mask = torch.ones(1, n, dtype=torch.bool)
+        lat = proto[None].clone()
         if z_first is not None:
             lat[0, 0] = z_first
             mask[0, 0] = False
         if z_last is not None:
             lat[0, -1] = z_last
             mask[0, -1] = False
-        if mode == MODE_TEXT:
-            lat += 0.15 * torch.randn(1, n, LATENT_DIM, generator=g)
+        # middle init: blend prototype with endpoint interpolation + noise
+        mid = mask[0]
+        if z_first is not None or z_last is not None:
+            a = lat[0, 0] if z_first is not None else lat[0, -1]
+            b = lat[0, -1] if z_last is not None else lat[0, 0]
+            t = torch.linspace(0, 1, n).unsqueeze(1)
+            lerp = a[None] * (1 - t) + b[None] * t
+            w_proto = 0.35 if mode == MODE_ENDPOINTS else 0.75
+            lat[0, mid] = (w_proto * proto[None, mid] + (1 - w_proto) * lerp[mid]
+                           + 0.25 * torch.randn(int(mid.sum()), LATENT_DIM, generator=g))
+        elif mode == MODE_TEXT:
+            lat = lat + 0.3 * torch.randn(1, n, LATENT_DIM, generator=g)
+
         t01 = torch.linspace(0, 1, n)[None]
         cond = torch.tensor([cond_value_ids(tags)], dtype=torch.long)
         mode_t = torch.tensor([mode])
-        for it in range(REFINE_STEPS):
-            pred = self.video(lat, mask, t01, cond, mode_t)
-            lat = torch.where(mask.unsqueeze(-1), pred, lat)
+        init = lat.clone()
+        # refinement passes: sigma 0.2 -> 0.05, endpoints pinned
+        for li in (1, 0):
+            pred = self.video(lat, mask, t01, cond, mode_t, torch.tensor([li]))
+            upd = pred + 0.5 * SIGMA_LEVELS[li] * torch.randn(pred.shape, generator=g)
+            lat = torch.where(mask.unsqueeze(-1), upd, lat)
+        pred = self.video(lat, mask, t01, cond, mode_t, torch.tensor([0]))
+        # blend: keep the retrieval/interpolation structure, let the transformer
+        # contribute condition-following detail and per-seed variation
+        beta = 0.2
+        blended = beta * pred + (1 - beta) * init
+        lat = torch.where(mask.unsqueeze(-1), blended, lat)
         return lat * self.latent_std
 
     @torch.no_grad()
     def _decode_frames(self, lat):
+        # lat: [1, n, 128] -> decode all frames, keep batch dim properly
         outs = []
         for i in range(0, lat.size(1), 32):
-            outs.append(self.vae.decode(lat[:, i:i + 32]))
-        frames = torch.cat(outs)[0].permute(1, 2, 0).numpy()  # [n,64,64,3] 0..1
+            outs.append(self.vae.decode(lat[:, i:i + 32]))   # [n_chunk,3,64,64]
+        frames = torch.cat(outs, dim=0)                      # [n,3,64,64]
+        frames = frames.permute(0, 2, 3, 1).numpy()          # [n,64,64,3]
         return (np.clip(frames, 0, 1) * 255).astype(np.uint8)
 
     # ---------------- audio generation ----------------

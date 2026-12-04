@@ -58,14 +58,14 @@ class MelFront:
         mag = torch.relu(self.pinv @ (torch.exp(mel) - 1e-6))     # approximate linear power
         mag = mag.clamp_min(1e-8)
         T = mag.shape[1]
-        phase = (torch.rand(mag.shape) * 2 * torch.pi - torch.pi)
+        phase = torch.rand(mag.shape) * 2 * torch.pi - torch.pi
         for _ in range(48):
             spec = torch.complex(mag * phase.cos(), mag * phase.sin())
             wav = torch.istft(spec, AUDIO_N_FFT, AUDIO_HOP, window=self.window,
                               center=True, length=(T - 1) * AUDIO_HOP + AUDIO_N_FFT)
             spec2 = torch.stft(wav, AUDIO_N_FFT, AUDIO_HOP, window=self.window,
                                return_complex=True, center=True)
-            phase = torch.angle(spec2)
+            phase = torch.angle(spec2)[:, :T]
         wav = torch.istft(torch.complex(mag * phase.cos(), mag * phase.sin()),
                           AUDIO_N_FFT, AUDIO_HOP, window=self.window, center=True,
                           length=(T - 1) * AUDIO_HOP + AUDIO_N_FFT)

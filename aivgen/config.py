@@ -40,4 +40,6 @@ PC_DEC_LAYERS = 4
 PC_HEADS = 6
 PC_FF = 512
 
-REFINE_STEPS = 8    # MaskGIT-style iterative refinement iterations
+REFINE_STEPS = 6    # generation iterations at the no-hint level
+SIGMA_LEVELS = [0.05, 0.2, 0.4, 0.6, 0.8, 1.2]   # denoising levels, idx 0=low .. 5=high
+LEVEL_NOHINT = 6    # input is pure noise: model must generate from tags+context only

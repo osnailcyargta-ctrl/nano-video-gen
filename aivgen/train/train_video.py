@@ -10,7 +10,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-from aivgen.config import CACHE_DIR, CKPT_DIR, MAX_FRAMES
+from aivgen.config import CACHE_DIR, CKPT_DIR, MAX_FRAMES, SIGMA_LEVELS
 from aivgen.models.video_transformer import VideoGenTransformer
 from aivgen.tags import parse_tag_string, fill_defaults, cond_value_ids, MODE_TEXT, MODE_ENDPOINTS, MODE_FIRST
 
@@ -66,14 +66,28 @@ def main():
             ratio = rng.uniform(0.3, 0.95, int(rr.sum()))
             mask[rr] = torch.rand((int(rr.sum()), MAX_FRAMES)) < torch.from_numpy(ratio).unsqueeze(1)
 
-        # warm/cold masked inputs
-        warm = torch.from_numpy(rng.random((BATCH, MAX_FRAMES)) < 0.5)
-        guess = torch.where((mask & warm).unsqueeze(-1), true, torch.zeros_like(true))
+        # sigma-level training: 60% denoising levels (noisy hint), 40% NO-HINT level
+        # (input is PURE noise - no trace of the target - so the model is forced
+        #  to generate from tags + endpoints + time alone)
+        lv = rng.integers(0, len(SIGMA_LEVELS), BATCH)
+        hint = rng.random(BATCH) >= 0.40
+        lv = np.where(hint, lv, 6)
+        sig = np.where(hint, np.asarray(SIGMA_LEVELS, dtype=np.float32)[np.minimum(lv, 5)], 1.2)
+        noise = rng.standard_normal((BATCH, MAX_FRAMES, 128)).astype(np.float32) * sig[:, None, None]
+        guess = true + torch.from_numpy(noise)
+        # no-hint samples: REPLACE the masked input with pure noise (zero signal)
+        nh = torch.from_numpy((lv == 6).astype(np.float32))[:, None, None]
+        pure = torch.from_numpy(rng.standard_normal((BATCH, MAX_FRAMES, 128)).astype(np.float32)) * 1.2
+        guess = guess * (1 - nh * mask.unsqueeze(-1).float()) + pure * (nh * mask.unsqueeze(-1).float())
         guess[~mask] = true[~mask]
+        sigma_ids = torch.from_numpy(lv.astype(np.int64))
 
         pos = torch.linspace(0, 1, MAX_FRAMES).unsqueeze(0).expand(BATCH, -1)
-        pred = model(guess, mask, pos, cond, mode_t)
-        loss = ((pred - true) ** 2)[mask].mean()
+        pred = model(guess, mask, pos, cond, mode_t, sigma_ids)
+        w = torch.from_numpy(np.where(lv == 6, 1.5, 1.0).astype(np.float32))
+        se = ((pred - true) ** 2) * mask.unsqueeze(-1)
+        per = se.sum(dim=(1, 2)) / mask.sum(dim=1).clamp_min(1)   # per-sample masked MSE
+        loss = (per * w).mean()
 
         opt.zero_grad(); loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
