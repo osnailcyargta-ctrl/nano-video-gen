@@ -46,11 +46,10 @@
   prompt understanding (English + Indonesian), first/last-frame interpolation, and generated audio,
   inside a &lt;100&nbsp;MB / 750&nbsp;MB RAM budget.</div>
   <div class="badges">
-    <span class="badge"><b>4</b> models, <b>10.58M</b> params total</span>
+    <span class="badge"><b>4</b> models, <b>23.33M</b> params total</span>
     <span class="badge">0 pretrained weights</span>
-    <span class="badge">64x64 @ 8fps</span>
-    <span class="badge">4–10 s + audio</span>
-    <span class="badge"><b>&lt;750 MB</b> runtime RAM</span>
+    <span class="badge">80x80 @ 12fps → 320px</span>
+    <span class="badge">4–10 s + <b>16kHz</b> audio</span>
   </div>
 </header>
 
@@ -89,34 +88,34 @@ Synology package (port 1134), or any host with Python.</p>
 <h2>Effort selector (inference-time denoising passes)</h2>
 <table>
   <tr><th>Level</th><th>Transformer passes</th><th>Profile</th></tr>
-  <tr><td><b>fast</b></td><td>3</td><td>σ levels (2, 0) + final, β 0.15 — quickest, closest to training corpus</td></tr>
-  <tr><td><b>normal</b></td><td>4</td><td>σ levels (1, 0) + final, β 0.20 — default</td></tr>
-  <tr><td><b>max</b></td><td>7</td><td>σ levels (3, 2, 1, 0) + final + 2 annealed re-refinement passes, β 0.25 — smoothest, most prompt-following</td></tr>
+  <tr><td><b>low</b></td><td>3</td><td>σ levels (2, 0) + final, β 0.15 — quickest, closest to training corpus</td></tr>
+  <tr><td><b>medium</b></td><td>4</td><td>σ levels (1, 0) + final, β 0.20 — default</td></tr>
+  <tr><td><b>ultra</b></td><td>8</td><td>σ levels (3, 2, 1, 0) + final + 3 annealed re-refinement passes, β 0.30 — smoothest, most prompt-following</td></tr>
 </table>
 
 <h2>Architecture — 4 transformers trained from scratch</h2>
-<div class="flow">free text (EN/ID) ──► <b>PromptConverter</b> (seq2seq transformer, ~2.4M)
+<div class="flow">free text (EN/ID) ──► <b>PromptConverter</b> (seq2seq transformer, ~3.5M)
                         │  canonical tags: scene=ball_bounce color=red speed=fast ...
                         ▼
 0/1/2 images ──► FrameVAE encoder ──► endpoint latents
                         ▼
-        <b>VideoGenTransformer</b> (bidirectional, ~1.7M)
+        <b>VideoGenTransformer</b> (bidirectional, ~3.8M, d224 × 6 layers)
                         │  MaskGIT-style iterative refinement (annealed Langevin)
                         ▼
-        FrameVAE decoder ──► 64x64 frames @ 8 fps
+        FrameVAE decoder ──► 80x80 frames @ 12 fps
                         │
-scene tag ──► audio class ──► <b>AudioTransformer</b> (causal GPT on log-mel, ~1.7M)
+scene tag ──► audio class ──► <b>AudioTransformer</b> (causal GPT on log-mel @ 16kHz, ~1.6M)
                         │  autoregressive mel frames
                         ▼
         Griffin-Lim ──► waveform ──► mux ──► <b>MP4 (video + generated audio)</b></div>
 
 <table>
   <tr><th>Model</th><th>Type</th><th>Params</th><th>Checkpoint</th><th>Training</th></tr>
-  <tr><td>FrameVAE</td><td>conv autoencoder</td><td>3.90M</td><td>14.9 MB</td><td>3,500 steps · MSE 0.006</td></tr>
-  <tr><td>VideoGenTransformer</td><td>bidirectional σ-conditioned denoiser transformer</td><td>1.63M</td><td>6.3 MB</td><td>5 retrains, final: σ-levels + no-hint forcing</td></tr>
-  <tr><td>PromptConverter</td><td>encoder-decoder transformer</td><td>3.45M</td><td>13.2 MB</td><td>1,000 steps · scene acc 100%</td></tr>
-  <tr><td>AudioTransformer</td><td>causal GPT (log-mel)</td><td>1.60M</td><td>6.1 MB</td><td>2,200 steps on real CC0 recordings</td></tr>
-  <tr><td colspan="2"><b>TOTAL</b></td><td><b>10.58M</b></td><td>41.2 MB + 16.7 MB prototype store</td><td>all from scratch</td></tr>
+  <tr><td>FrameVAE</td><td>conv autoencoder (v2: 80px, 256-d latent, hard-mined MSE + gradient loss)</td><td>14.45M</td><td>57.8 MB</td><td>3,000 steps</td></tr>
+  <tr><td>VideoGenTransformer</td><td>bidirectional σ-conditioned denoiser transformer (d224 × 6 layers)</td><td>3.82M</td><td>15.3 MB</td><td>2,800 steps on 2,400 clips × 120 frames</td></tr>
+  <tr><td>PromptConverter</td><td>encoder-decoder transformer</td><td>3.45M</td><td>13.8 MB</td><td>scene acc 100%</td></tr>
+  <tr><td>AudioTransformer</td><td>causal GPT (log-mel @ 16 kHz)</td><td>1.60M</td><td>6.4 MB</td><td>2,600 steps on real CC0 recordings</td></tr>
+  <tr><td colspan="2"><b>TOTAL</b></td><td><b>23.33M</b></td><td>135.4 MB incl. 42.0 MB prototype store</td><td>all from scratch</td></tr>
 </table>
 
 <h2>Prompt understanding (held-out validation, 594 prompts)</h2>

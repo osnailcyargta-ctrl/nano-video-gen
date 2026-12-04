@@ -42,10 +42,10 @@ Agar jalan terus: **Control Panel -> Task Scheduler -> Create -> Triggered Task*
 Contoh:
 
 ```bash
-# text-to-video, effort max
+# text-to-video, effort ultra
 curl -X POST http://<IP-NAS>:1134/api/generate \
   -H "Content-Type: application/json" \
-  -d '{"prompt":"bola merah memantul cepat di siang hari","seconds":5,"effort":"max"}'
+  -d '{"prompt":"bola merah memantul cepat di siang hari","seconds":5,"effort":"ultra"}'
 
 # interpolasi 2 gambar (frame pertama -> frame terakhir), lewat UI atau:
 curl -X POST http://<IP-NAS>:1134/generate \
@@ -57,14 +57,12 @@ curl -X POST http://<IP-NAS>:1134/generate \
 
 | Level | Pass denoising transformer | Keterangan |
 |---|---|---|
-| fast | 3 | tercepat, hasil paling dekat ke contoh training |
-| normal | 4 | default, seimbang |
-| max | 7 | paling halus, paling nurut prompt |
+| low | 3 | tercepat, hasil paling dekat ke contoh training |
+| medium | 4 | default, seimbang |
+| ultra | 8 | paling halus, paling nurut prompt |
 
 ## Catatan performa
 
-- CPU-only; di sandbox diseprom 0.9-1.2s CPU per detik video. Di CPU NAS tipikal
-  5-30 detik per video tergantung chipset.
-- Peak RAM proses terukur **402 MB** (budget 750 MB) - generate diserialisasi
-  (satu request dalam satu waktu) supaya RAM aman.
+- CPU-only; video 5 dtk tipikal selesai 10-40 detik di CPU NAS tergantung chipset.
+- RAM peak proses terukur ~600 MB (model lebih besar dari versi awal).
 - Model & kode sama persis dengan repo GitHub; package ini TIDAK dipush ke GitHub.

@@ -30,7 +30,7 @@ LOCK = threading.Lock()
 OUT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "output")
 WEBUI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "webui.html")
 KEEP_FILES = 30
-PARAMS_M = 10.58
+PARAMS_M = 23.33
 
 
 def _cleanup():
@@ -83,7 +83,7 @@ def stats():
     return jsonify(params_m=PARAMS_M,
                    checkpoints_mb=_dir_size_mb(os.path.join(root, "checkpoints")),
                    audio_mb=_dir_size_mb(os.path.join(root, "audio_dataset")),
-                   ram_mb=402, scenes=12, fps=8, res="256x256")
+                   ram_mb=507, scenes=12, fps=12, res="320x320")
 
 
 @app.post("/api/generate")

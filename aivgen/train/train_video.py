@@ -10,11 +10,11 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-from aivgen.config import CACHE_DIR, CKPT_DIR, MAX_FRAMES, SIGMA_LEVELS
+from aivgen.config import CACHE_DIR, CKPT_DIR, MAX_FRAMES, SIGMA_LEVELS, LATENT_DIM
 from aivgen.models.video_transformer import VideoGenTransformer
 from aivgen.tags import parse_tag_string, fill_defaults, cond_value_ids, MODE_TEXT, MODE_ENDPOINTS, MODE_FIRST
 
-STEPS = 2600
+STEPS = 2800
 BATCH = 12
 LR = 3e-4
 WARM = 300
@@ -73,11 +73,11 @@ def main():
         hint = rng.random(BATCH) >= 0.40
         lv = np.where(hint, lv, 6)
         sig = np.where(hint, np.asarray(SIGMA_LEVELS, dtype=np.float32)[np.minimum(lv, 5)], 1.2)
-        noise = rng.standard_normal((BATCH, MAX_FRAMES, 128)).astype(np.float32) * sig[:, None, None]
+        noise = rng.standard_normal((BATCH, MAX_FRAMES, LATENT_DIM)).astype(np.float32) * sig[:, None, None]
         guess = true + torch.from_numpy(noise)
         # no-hint samples: REPLACE the masked input with pure noise (zero signal)
         nh = torch.from_numpy((lv == 6).astype(np.float32))[:, None, None]
-        pure = torch.from_numpy(rng.standard_normal((BATCH, MAX_FRAMES, 128)).astype(np.float32)) * 1.2
+        pure = torch.from_numpy(rng.standard_normal((BATCH, MAX_FRAMES, LATENT_DIM)).astype(np.float32)) * 1.2
         guess = guess * (1 - nh * mask.unsqueeze(-1).float()) + pure * (nh * mask.unsqueeze(-1).float())
         guess[~mask] = true[~mask]
         sigma_ids = torch.from_numpy(lv.astype(np.int64))

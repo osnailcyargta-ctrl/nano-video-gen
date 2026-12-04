@@ -105,10 +105,10 @@ a{color:var(--acc)}
   <h1>Nano <span class="thin">Video Gen</span></h1>
   <div class="sub">Generator video AI dari nol (PyTorch transformer) — ketik prompt, dapat video bersuara.</div>
   <div class="badges">
-    <span class="badge"><b>10.58M</b> params</span>
+    <span class="badge"><b>23.3M</b> params</span>
     <span class="badge">0 pretrained</span>
-    <span class="badge">4–10 dtk + audio</span>
-    <span class="badge"><b>&lt;750MB</b> RAM</span>
+    <span class="badge">80px @ <b>12fps</b></span>
+    <span class="badge">4–10 dtk + audio <b>16kHz</b></span>
   </div>
 </header>
 
@@ -130,9 +130,9 @@ a{color:var(--acc)}
 <div class="card">
   <label>Effort model <span class="opt">— seberapa keras transformer bekerja</span></label>
   <div class="seg" id="effseg">
-    <button data-e="fast">Fast</button>
-    <button data-e="normal" class="on">Normal</button>
-    <button data-e="max">Max</button>
+    <button data-e="low">Low</button>
+    <button data-e="medium" class="on">Medium</button>
+    <button data-e="ultra">Ultra</button>
   </div>
   <div class="effdesc" id="effdesc"></div>
 </div>
@@ -194,9 +194,10 @@ a{color:var(--acc)}
       teks EN/ID jadi tag internal: <code>scene / color / speed / size / bg</code>.</li>
       <li><b>1 gambar</b> → jadi frame pertama; sisanya digenerate.</li>
       <li><b>2 gambar</b> → frame pertama &amp; terakhir; transformer mengisi semua frame di antaranya
-      (interpolasi). Gambar otomatis di-resize 256×256.</li>
+      (interpolasi). Gambar otomatis di-resize 80×80.</li>
       <li><b>Effort</b> mengubah jumlah pass denoising transformer:
-        <br>Fast = 3 pass (tercepat), Normal = 4 pass, Max = 7 pass (paling halus &amp; paling nurut prompt).</li>
+        <br>Low = 3 pass (tercepat), Medium = 4 pass, Ultra = 8 pass + re-refinement
+        (paling halus &amp; paling nurut prompt).</li>
       <li>Audio digenerate audio-transformer yang dilatih dari rekaman lapangan CC0 asli —
       bukan synthesizer. Suara tergantung scene (air, api, angin, hujan...).</li>
     </ol>
@@ -211,15 +212,15 @@ a{color:var(--acc)}
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-let effort = "normal";
+let effort = "medium";
 let img1 = null, img2 = null;          // dataURL setelah downscale
 let hist = [];
 const EFF = {
-  fast:   "Fast: 3 pass denoising — hasil instan, paling dekat ke contoh training.",
-  normal: "Normal: 4 pass denoising — keseimbangan kecepatan & kualitas (default).",
-  max:    "Max: 7 pass denoising + re-refinement — paling halus, paling nurut prompt."
+  low:   "Low: 3 pass denoising — tercepat, hasil paling dekat ke contoh training.",
+  medium: "Medium: 4 pass denoising — keseimbangan kecepatan & kualitas (default).",
+  ultra: "Ultra: 8 pass denoising + re-refinement bertingkat — paling halus, paling pintar, paling nurut prompt."
 };
-$("effdesc").textContent = EFF.normal;
+$("effdesc").textContent = EFF.medium;
 
 // effort segmented control
 $("effseg").addEventListener("click", e => {

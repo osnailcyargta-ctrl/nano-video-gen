@@ -14,7 +14,7 @@ from aivgen.audio_util import MelFront
 from aivgen.models.audio_transformer import AudioTransformer
 from aivgen.tags import AUDIO_CLASSES
 
-STEPS = 2200
+STEPS = 2600
 BATCH = 8
 LR = 3e-4
 CTX = AUDIO_CTX  # 160 mel frames = ~10.2s

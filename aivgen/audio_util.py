@@ -51,6 +51,25 @@ class MelFront:
     def denormalize(self, lm):
         return lm * self.norm["std"] + self.norm["mean"]
 
+    @staticmethod
+    def _istft(spec, n_fft, hop, window):
+        """Manual inverse STFT (center=True semantics) with squared-window
+        overlap-add normalization. Version-proof (torch>=2.15 ships a stricter
+        built-in istft that rejects hann at 50% overlap)."""
+        F, T = spec.shape
+        frames = torch.fft.irfft(spec, n=n_fft, dim=0)   # [n_fft, T]
+        frames = frames * window[:, None]
+        total = (T - 1) * hop + n_fft
+        out = torch.zeros(total)
+        wsum = torch.zeros(total)
+        for t in range(T):
+            i = t * hop
+            out[i:i + n_fft] += frames[:, t]
+            wsum[i:i + n_fft] += window ** 2
+        out = out / wsum.clamp_min(1e-11)
+        pad = n_fft // 2
+        return out[pad:pad + (T - 1) * hop]
+
     @torch.no_grad()
     def mel_to_wav(self, mel_norm):
         """mel_norm [T, n_mel] normalized -> waveform 1-D (Griffin-Lim)."""
@@ -61,13 +80,11 @@ class MelFront:
         phase = torch.rand(mag.shape) * 2 * torch.pi - torch.pi
         for _ in range(48):
             spec = torch.complex(mag * phase.cos(), mag * phase.sin())
-            wav = torch.istft(spec, AUDIO_N_FFT, AUDIO_HOP, window=self.window,
-                              center=True, length=(T - 1) * AUDIO_HOP + AUDIO_N_FFT)
+            wav = self._istft(spec, AUDIO_N_FFT, AUDIO_HOP, self.window)
             spec2 = torch.stft(wav, AUDIO_N_FFT, AUDIO_HOP, window=self.window,
                                return_complex=True, center=True)
             phase = torch.angle(spec2)[:, :T]
-        wav = torch.istft(torch.complex(mag * phase.cos(), mag * phase.sin()),
-                          AUDIO_N_FFT, AUDIO_HOP, window=self.window, center=True,
-                          length=(T - 1) * AUDIO_HOP + AUDIO_N_FFT)
+        wav = self._istft(torch.complex(mag * phase.cos(), mag * phase.sin()),
+                          AUDIO_N_FFT, AUDIO_HOP, self.window)
         peak = wav.abs().max().clamp_min(1e-8)
         return (wav / peak * 0.9).numpy()

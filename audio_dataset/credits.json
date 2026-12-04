@@ -2,8 +2,8 @@
   "_meta": {
     "source": "lavenderdotpet/CC0-Public-Domain-Sounds (CC0)",
     "license": "CC0 1.0 / public domain (per repository statement)",
-    "note": "All recordings fetched from a CC0 sound collection on GitHub; decoded to mono 8 kHz. 'fire' class uses a real crackle recording (record-fuzz texture) as the closest CC0 crackle source.",
-    "sr": 8000
+    "note": "All recordings fetched from a CC0 sound collection on GitHub; decoded to mono 16 kHz. 'fire' class uses a real crackle recording (record-fuzz texture) as the closest CC0 crackle source.",
+    "sr": 16000
   },
   "rain": {
     "seconds": 105.0,

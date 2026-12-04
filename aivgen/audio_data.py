@@ -1,7 +1,7 @@
 """Assembles the audio training set from REAL CC0 recordings hosted on GitHub
 (lavenderdotpet/CC0-Public-Domain-Sounds - all files marked CC0 by the repo).
-Every file is decoded to mono 8 kHz WAV, tiled to >=100s per class, and the exact
-source paths are stored in credits.json for attribution."""
+Every file is decoded to mono 16 kHz WAV (config AUDIO_SR), tiled to >=100s per
+class, and the exact source paths are stored in credits.json for attribution."""
 import json
 import os
 import subprocess
@@ -58,7 +58,7 @@ FILES = {
 TARGET_SEC = 105
 
 
-def _decode_to_8k(src_bytes, tmp_in, tmp_out):
+def _decode_to_wav(src_bytes, tmp_in, tmp_out):
     with open(tmp_in, "wb") as f:
         f.write(src_bytes)
     r = subprocess.run(["ffmpeg", "-y", "-i", tmp_in, "-vn", "-ac", "1",
@@ -81,7 +81,7 @@ def main():
     credits = {"_meta": {
         "source": REPO_CREDIT, "license": LICENSE_NOTE,
         "note": "All recordings fetched from a CC0 sound collection on GitHub; "
-                "decoded to mono 8 kHz. 'fire' class uses a real crackle recording "
+                "decoded to mono 16 kHz. 'fire' class uses a real crackle recording "
                 "(record-fuzz texture) as the closest CC0 crackle source.",
         "sr": AUDIO_SR}, }
     ok_all = True
@@ -92,7 +92,7 @@ def main():
             try:
                 r = requests.get(url, timeout=90)
                 r.raise_for_status()
-                if not _decode_to_8k(r.content, tmp_in, tmp_out):
+                if not _decode_to_wav(r.content, tmp_in, tmp_out):
                     print(f"  ffmpeg fail: {p}")
                     continue
                 a = _read_wav(tmp_out)

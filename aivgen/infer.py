@@ -17,7 +17,8 @@ import torch
 from PIL import Image, ImageOps
 
 from .config import (CKPT_DIR, FPS, RES, MIN_FRAMES, MAX_FRAMES, LATENT_DIM,
-                     REFINE_STEPS, AUDIO_SR, AUDIO_HOP, AUDIO_CTX, SIGMA_LEVELS)
+                     REFINE_STEPS, AUDIO_SR, AUDIO_HOP, AUDIO_CTX, SIGMA_LEVELS,
+                     EXPORT_SCALE)
 from .models.vae import FrameVAE
 from .models.video_transformer import VideoGenTransformer
 from .models.prompt_transformer import PromptConverter
@@ -34,9 +35,9 @@ MAX_IN, MAX_OUT = 24, 10
 # denoises the masked frames; more levels + extra no-noise passes = more
 # transformer refinement steps, smoother and more prompt-following motion.
 EFFORT_PROFILES = {
-    "fast":   {"levels": (2, 0),        "extra": 0, "beta": 0.15, "noise": 0.25},
-    "normal": {"levels": (1, 0),        "extra": 0, "beta": 0.20, "noise": 0.30},
-    "max":    {"levels": (3, 2, 1, 0),  "extra": 2, "beta": 0.25, "noise": 0.35},
+    "low":    {"levels": (2, 0),       "extra": 0, "beta": 0.15, "noise": 0.25},
+    "medium": {"levels": (1, 0),       "extra": 0, "beta": 0.20, "noise": 0.30},
+    "ultra":  {"levels": (3, 2, 1, 0), "extra": 3, "beta": 0.30, "noise": 0.40},
 }
 
 
@@ -122,7 +123,7 @@ class Pipeline:
         prototype (+ user endpoints), then run the sigma-conditioned transformer
         as a denoising refiner. Endpoints stay pinned.
         ``effort`` selects the refinement schedule (see EFFORT_PROFILES)."""
-        prof = EFFORT_PROFILES.get(effort, EFFORT_PROFILES["normal"])
+        prof = EFFORT_PROFILES.get(effort, EFFORT_PROFILES["medium"])
         g = torch.Generator().manual_seed(seed if seed is not None else int(time.time()))
         mode = MODE_TEXT
         if z_first is not None and z_last is not None:
@@ -242,9 +243,9 @@ class Pipeline:
             out_path = os.path.join(tempfile.gettempdir(), f"aivgen_{int(time.time())}.mp4")
         ff = imageio_ffmpeg_exe()
         cmd = [ff, "-y", "-i", raw_vid, "-i", wav_path,
-               "-vf", "scale=256:256:flags=lanczos",
-               "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
-               "-c:a", "aac", "-b:a", "96k", "-shortest", out_path]
+               "-vf", f"scale={RES * EXPORT_SCALE}:{RES * EXPORT_SCALE}:flags=lanczos,unsharp=5:5:0.55:5:5:0.0",
+               "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+               "-c:a", "aac", "-b:a", "112k", "-shortest", out_path]
         subprocess.run(cmd, capture_output=True, check=True)
         return {"out_path": out_path, "tags": tags, "tags_raw": raw, "frames": n,
                 "seconds": n / FPS, "audio_class": audio_cls, "effort": effort,

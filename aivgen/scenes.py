@@ -1,11 +1,14 @@
-"""Procedural scene renderer: renders 64x64 video frames for the 12 training scenes.
-Each video is fully determined by (tags, seed). Used for training data and demos."""
+"""Procedural scene renderer: renders video frames for the 12 training scenes.
+Drawing happens in a fixed 64x64 coordinate space, then frames are Lanczos-upscaled
+ to the config resolution (80). Each video is fully determined by (tags, seed).
+Used for training data and demos."""
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from .tags import fill_defaults, SCENE_BGS
 
-RES = 64
+RES = 64          # internal drawing space (scene coordinates are absolute)
+OUT_RES = None    # set lazily from config (80) - upscale target
 
 PALETTES = {
     "day": ((120, 190, 235), (215, 238, 255)),
@@ -112,12 +115,18 @@ class SceneVideo:
 
     # ---------- rendering ----------
     def frame(self, i, n):
+        global OUT_RES
+        if OUT_RES is None:
+            from .config import RES as OUT_RES_  # noqa: default render target
+            OUT_RES = OUT_RES_
         t = i / (n - 1) if n > 1 else 0.0
         img = Image.fromarray(self._background())
         d = ImageDraw.Draw(img)
         getattr(self, "_" + self.scene)(d, t)
         if self.scene == "cloud_drift":
             img = img.filter(ImageFilter.GaussianBlur(0.7))
+        if OUT_RES != RES:
+            img = img.resize((OUT_RES, OUT_RES), Image.LANCZOS)
         return np.asarray(img, np.uint8)
 
     def frames(self, n=80):
