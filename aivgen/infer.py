@@ -29,6 +29,16 @@ from .prompt_data import encode_input, decode_output, build_vocab
 
 MAX_IN, MAX_OUT = 24, 10
 
+# effort profiles: how hard the video transformer works at inference.
+# Each entry is a sigma level (see config.SIGMA_LEVELS) at which the model
+# denoises the masked frames; more levels + extra no-noise passes = more
+# transformer refinement steps, smoother and more prompt-following motion.
+EFFORT_PROFILES = {
+    "fast":   {"levels": (2, 0),        "extra": 0, "beta": 0.15, "noise": 0.25},
+    "normal": {"levels": (1, 0),        "extra": 0, "beta": 0.20, "noise": 0.30},
+    "max":    {"levels": (3, 2, 1, 0),  "extra": 2, "beta": 0.25, "noise": 0.35},
+}
+
 
 def _load_vae():
     m = FrameVAE()
@@ -107,10 +117,12 @@ class Pipeline:
 
     # ---------------- video generation ----------------
     @torch.no_grad()
-    def _generate_latents(self, tags, n, z_first=None, z_last=None, seed=None):
+    def _generate_latents(self, tags, n, z_first=None, z_last=None, seed=None, effort="normal"):
         """Retrieval-augmented generation: initialize with the tag-matched scene
         prototype (+ user endpoints), then run the sigma-conditioned transformer
-        as a denoising refiner. Endpoints stay pinned."""
+        as a denoising refiner. Endpoints stay pinned.
+        ``effort`` selects the refinement schedule (see EFFORT_PROFILES)."""
+        prof = EFFORT_PROFILES.get(effort, EFFORT_PROFILES["normal"])
         g = torch.Generator().manual_seed(seed if seed is not None else int(time.time()))
         mode = MODE_TEXT
         if z_first is not None and z_last is not None:
@@ -137,21 +149,27 @@ class Pipeline:
             lat[0, mid] = (w_proto * proto[None, mid] + (1 - w_proto) * lerp[mid]
                            + 0.25 * torch.randn(int(mid.sum()), LATENT_DIM, generator=g))
         elif mode == MODE_TEXT:
-            lat = lat + 0.3 * torch.randn(1, n, LATENT_DIM, generator=g)
+            lat = lat + prof["noise"] * torch.randn(1, n, LATENT_DIM, generator=g)
 
         t01 = torch.linspace(0, 1, n)[None]
         cond = torch.tensor([cond_value_ids(tags)], dtype=torch.long)
         mode_t = torch.tensor([mode])
         init = lat.clone()
-        # refinement passes: sigma 0.2 -> 0.05, endpoints pinned
-        for li in (1, 0):
+        # refinement passes: sigma annealed high -> low, endpoints pinned
+        for li in prof["levels"]:
             pred = self.video(lat, mask, t01, cond, mode_t, torch.tensor([li]))
             upd = pred + 0.5 * SIGMA_LEVELS[li] * torch.randn(pred.shape, generator=g)
             lat = torch.where(mask.unsqueeze(-1), upd, lat)
         pred = self.video(lat, mask, t01, cond, mode_t, torch.tensor([0]))
+        # extra no-noise refinement passes (max effort): re-inject the smallest
+        # training sigma and denoise again, annealing the re-injection strength
+        for k in range(prof["extra"]):
+            s = SIGMA_LEVELS[0] * (0.5 ** (k + 1))
+            lat = torch.where(mask.unsqueeze(-1), pred + s * torch.randn(pred.shape, generator=g), lat)
+            pred = self.video(lat, mask, t01, cond, mode_t, torch.tensor([0]))
         # blend: keep the retrieval/interpolation structure, let the transformer
         # contribute condition-following detail and per-seed variation
-        beta = 0.2
+        beta = prof["beta"]
         blended = beta * pred + (1 - beta) * init
         lat = torch.where(mask.unsqueeze(-1), blended, lat)
         return lat * self.latent_std
@@ -193,8 +211,10 @@ class Pipeline:
 
     # ---------------- public API ----------------
     def generate(self, prompt=None, seconds=5.0, img1=None, img2=None, out_path=None,
-                 seed=None, verbose=False):
+                 seed=None, verbose=False, effort="normal"):
         t0 = time.time()
+        effort = effort if effort in EFFORT_PROFILES else "normal"
+        seed = int(seed) if seed is not None else int(time.time())
         seconds = float(np.clip(seconds, 4.0, 10.0))
         n = int(np.clip(round(seconds * FPS), MIN_FRAMES, MAX_FRAMES))
         if prompt:
@@ -205,7 +225,7 @@ class Pipeline:
         z2 = self._encode_image(img2) if img2 else None
         if verbose:
             print("tags:", raw, "->", tag_string(tags), "| mode:", (z1, z2) is not None)
-        lat = self._generate_latents(tags, n, z1, z2, seed)
+        lat = self._generate_latents(tags, n, z1, z2, seed, effort)
         frames = self._decode_frames(lat)
         wav, audio_cls = self._generate_audio(tags, n)
 
@@ -227,8 +247,8 @@ class Pipeline:
                "-c:a", "aac", "-b:a", "96k", "-shortest", out_path]
         subprocess.run(cmd, capture_output=True, check=True)
         return {"out_path": out_path, "tags": tags, "tags_raw": raw, "frames": n,
-                "seconds": n / FPS, "audio_class": audio_cls,
-                "gen_seconds": round(time.time() - t0, 1)}
+                "seconds": n / FPS, "audio_class": audio_cls, "effort": effort,
+                "seed_used": seed, "gen_seconds": round(time.time() - t0, 1)}
 
 
 def imageio_ffmpeg_exe():
@@ -244,12 +264,17 @@ def main():
     ap.add_argument("--img2", default=None, help="last frame image")
     ap.add_argument("--out", default=None)
     ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--effort", default="normal", choices=list(EFFORT_PROFILES))
+    ap.add_argument("--json", action="store_true", help="machine-readable output")
     args = ap.parse_args()
     p = Pipeline()
     r = p.generate(args.prompt, args.seconds, args.img1, args.img2, args.out, args.seed,
-                   verbose=True)
-    print(json.dumps({k: v for k, v in r.items() if k != "tags"}, indent=2))
-    print("tags:", tag_string(r["tags"]))
+                   verbose=not args.json, effort=args.effort)
+    r["tags_str"] = tag_string(r["tags"])
+    print("__RESULT__" + json.dumps(r))
+    if not args.json:
+        print(json.dumps({k: v for k, v in r.items() if k != "tags"}, indent=2))
+        print("tags:", tag_string(r["tags"]))
 
 
 if __name__ == "__main__":

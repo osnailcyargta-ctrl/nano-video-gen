@@ -78,6 +78,22 @@
   </div>
 </div>
 
+<h2>Generate your own videos (web UI)</h2>
+<p class="note">GitHub Pages is static, so the model cannot run in this page — it needs a Python
+backend. The project ships a mobile-friendly web UI (<code>aivgen/webui.html</code>) with a
+prompt bar (English/Indonesian), an <b>effort selector</b>, a 4–10&nbsp;s duration slider,
+1–2 image upload (first/last frame), seed input, session history and MP4 download.
+Run it with <code>python -m aivgen.server --port 1134</code>, via the Docker/
+Synology package (port 1134), or any host with Python.</p>
+
+<h2>Effort selector (inference-time denoising passes)</h2>
+<table>
+  <tr><th>Level</th><th>Transformer passes</th><th>Profile</th></tr>
+  <tr><td><b>fast</b></td><td>3</td><td>σ levels (2, 0) + final, β 0.15 — quickest, closest to training corpus</td></tr>
+  <tr><td><b>normal</b></td><td>4</td><td>σ levels (1, 0) + final, β 0.20 — default</td></tr>
+  <tr><td><b>max</b></td><td>7</td><td>σ levels (3, 2, 1, 0) + final + 2 annealed re-refinement passes, β 0.25 — smoothest, most prompt-following</td></tr>
+</table>
+
 <h2>Architecture — 4 transformers trained from scratch</h2>
 <div class="flow">free text (EN/ID) ──► <b>PromptConverter</b> (seq2seq transformer, ~2.4M)
                         │  canonical tags: scene=ball_bounce color=red speed=fast ...
@@ -126,8 +142,8 @@ scene tag ──► audio class ──► <b>AudioTransformer</b> (causal GPT on
 </table>
 
 <h2>Run it</h2>
-<pre># text-to-video
-python -m aivgen.infer --prompt "a red ball bouncing fast during the day" --seconds 5
+<pre># text-to-video (effort: fast | normal | max)
+python -m aivgen.infer --prompt "a red ball bouncing fast during the day" --seconds 5 --effort max
 
 # Indonesian
 python -m aivgen.infer --prompt "ikan oranye berenang di bawah laut" --seconds 6
@@ -135,7 +151,7 @@ python -m aivgen.infer --prompt "ikan oranye berenang di bawah laut" --seconds 6
 # 2 images: first frame -> last frame interpolation
 python -m aivgen.infer --prompt "ball bouncing" --seconds 6 --img1 first.png --img2 last.png
 
-# HTTP server (NAS package uses port 1134)
+# web UI with prompt bar + effort selector + image upload (NAS package uses port 1134)
 python -m aivgen.server --port 1134</pre>
 
 <h2>Honest scope</h2>
@@ -145,7 +161,7 @@ small enough for the 100&nbsp;MB / 750&nbsp;MB budget. It generates stylized 64�
 (12 learned scene types × 9 colors × 3 speeds × 3 sizes × 7 backgrounds) — not photorealistic video.
 Training the same architecture on real video data at scale is exactly how production models grow from this skeleton.</p>
 
-<footer>Nano Video Gen · MIT (code) · audio dataset CC0 — <a href="https://github.com/osnailcyargta-ctrl/nano-video-gen">GitHub repo</a> · <a href="README_SYNOLOGY_link">Synology package: see repo README</a></footer>
+<footer>Nano Video Gen · MIT (code) · audio dataset CC0 — <a href="https://github.com/osnailcyargta-ctrl/nano-video-gen">GitHub repo</a> · Synology package: <code>nano-video-gen-synology-port1134.zip</code> (see README_SYNOLOGY.md)</footer>
 </div>
 </body>
 </html>

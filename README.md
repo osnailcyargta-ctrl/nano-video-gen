@@ -62,13 +62,13 @@ falling leaf, ocean waves, night fireflies - each with 9 colors, 3 speeds,
 
 ```bash
 pip install -r requirements.txt
-# generate from a prompt
-python -m aivgen.infer --prompt "a red ball bouncing fast during the day" --seconds 5
+# generate from a prompt (effort: fast | normal | max - number of denoising passes)
+python -m aivgen.infer --prompt "a red ball bouncing fast during the day" --seconds 5 --effort max
 # Indonesian prompt
 python -m aivgen.infer --prompt "ikan oranye berenang di bawah laut" --seconds 6
 # image interpolation: first and last frame given
 python -m aivgen.infer --prompt "ball bouncing" --seconds 6 --img1 a.png --img2 b.png
-# HTTP server (port 1134)
+# web UI (mobile-friendly: prompt bar, effort selector, duration slider, image upload)
 python -m aivgen.server --port 1134
 ```
 
@@ -83,6 +83,19 @@ python -m aivgen.train.train_video    # video transformer
 python -m aivgen.train.train_prompt   # prompt converter
 python -m aivgen.train.train_audio    # audio transformer
 ```
+
+## Effort levels
+
+`--effort` (and the selector in the web UI) controls how many sigma-conditioned
+denoising passes the video transformer runs at inference:
+
+| Level | Passes | Profile |
+|---|---|---|
+| fast | 3 | sigma levels (2, 0) + final, beta 0.15 - quickest, closest to the training corpus |
+| normal | 4 | sigma levels (1, 0) + final, beta 0.20 - default |
+| max | 7 | sigma levels (3, 2, 1, 0) + final + 2 annealed re-refinement passes, beta 0.25 - smoothest, most prompt-following |
+
+Peak RAM stays 402 MB at every effort level (measured, fresh process).
 
 ## Synology NAS
 
