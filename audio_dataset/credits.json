@@ -1,0 +1,56 @@
+{
+  "_meta": {
+    "source": "lavenderdotpet/CC0-Public-Domain-Sounds (CC0)",
+    "license": "CC0 1.0 / public domain (per repository statement)",
+    "note": "All recordings fetched from a CC0 sound collection on GitHub; decoded to mono 8 kHz. 'fire' class uses a real crackle recording (record-fuzz texture) as the closest CC0 crackle source.",
+    "sr": 8000
+  },
+  "rain": {
+    "seconds": 105.0,
+    "files": [
+      "BB_2HTC Samples Vol 4/Loops/2022-09-14 Waiting For the Rain - Downpour.wav",
+      "BB_2HTC Samples Vol 4/Loops/2022-09-14 Waiting For the Rain - Rainclouds Forming.wav",
+      "BB_2HTC Samples Vol 4/Pads/2022-09-14 Waiting For the Rain - Drizzle.wav",
+      "30-cc0-sfx-loops/rain.ogg",
+      "40-cc0-water-splash-slime-sfx/loop_rain.ogg"
+    ]
+  },
+  "wind": {
+    "seconds": 105.0,
+    "files": [
+      "BB_2HTC Samples Vol 4/Loops/2023-04-19 Bending in the Air - Warm Breeze.wav",
+      "BB_2HTC Samples Vol 4/Pads/2022-12-22 Snow Day - Windy Outro.wav",
+      "BB_2HTC Samples Vol 4/Loops/2023-01-25 The Land of Sand and Sky - Heatwave.wav",
+      "BB_2HTC Samples Vol 4 Addendum/Loops/2023-09-06 Moonlit Chill Breeze - Chillout.wav"
+    ]
+  },
+  "water": {
+    "seconds": 105.0,
+    "files": [
+      "100-cc0-sfx-2/sfx100v2_loop_water_01.ogg",
+      "100-cc0-sfx-2/sfx100v2_loop_water_02.ogg",
+      "100-cc0-sfx-2/sfx100v2_loop_water_03.ogg",
+      "30-cc0-sfx-loops/water_flowing.ogg",
+      "40-cc0-water-splash-slime-sfx/loop_water_01.ogg",
+      "40-cc0-water-splash-slime-sfx/loop_water_02.ogg",
+      "40-cc0-water-splash-slime-sfx/loop_water_03.ogg",
+      "BB_2HTC Samples Vol 4/Loops/2023-03-07 Geomorphology - Winding River.wav",
+      "BB_2HTC Samples Vol 4/Loops/2023-04-12 The Drowned Forest - Desolate Water.wav"
+    ]
+  },
+  "waves": {
+    "seconds": 105.0,
+    "files": [
+      "BB_2HTC Samples Vol 4 Addendum/Weird/2023-10-15 Seafoam - Quiet Waves.wav",
+      "BB_2HTC Samples Vol 4/Loops/2023-08-23 Beachwalker - Shoreline Walk.wav",
+      "BB_2HTC Samples Vol 4/Pads/2022-10-19 Frozen Shores - Graceful Fade.wav"
+    ]
+  },
+  "fire": {
+    "seconds": 105.0,
+    "files": [
+      "Micro Pack - Record Fuzzies/Big Crackle.wav",
+      "BB_2HTC Samples Vol 4/Drums/2022-08-31 Doing OK By the Most Lenient of Definitions - Crackly.wav"
+    ]
+  }
+}

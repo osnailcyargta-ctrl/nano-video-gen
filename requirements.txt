@@ -1,0 +1,8 @@
+torch>=2.0
+numpy
+pillow
+flask
+imageio
+imageio-ffmpeg
+requests
+psutil

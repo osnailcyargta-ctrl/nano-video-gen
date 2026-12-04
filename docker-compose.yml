@@ -1,0 +1,9 @@
+services:
+  nano-video-gen:
+    build: .
+    container_name: nano-video-gen
+    ports:
+      - "1134:1134"
+    restart: unless-stopped
+    # optional: limit memory like the NAS target budget
+    # mem_limit: 1g
